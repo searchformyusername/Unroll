@@ -34,6 +34,8 @@ Other URLs are fetched directly by your browser without credentials and must all
 
 ## Data
 
+The hosted app sends anonymous pageview and exit events to PostHog. It uses random IDs in local storage to count visitors and sessions. It includes the site, referring origin and browser information. Files, source links, chats and keys stay out of analytics. Do Not Track and Global Privacy Control disable it.
+
 Runs, chats, and preferences are saved in your browser. Chat sends the selected context directly to your provider; API charges apply.
 
 Saved API keys are unencrypted in localStorage. Use the trash button beside a key to clear it.
