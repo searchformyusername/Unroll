@@ -4,6 +4,7 @@ import { parseAtif } from "./atif.ts";
 import { parseChat } from "./chat.ts";
 import { parseClaudeCode } from "./claudeCode.ts";
 import { parseCodex } from "./codex.ts";
+import { parseTrajectory } from "./trajectory.ts";
 import { ITEM_TYPE } from "./items.ts";
 import {
   assertNestingDepth,
@@ -35,12 +36,13 @@ export const FORMAT_LABELS: Record<string, string> = {
   chat: "Chat transcript",
   "claude-code": "Claude Code session",
   codex: "Codex rollout",
+  trajectory: "Projected trajectory",
 };
 
 const SUPPORTED =
-  'Supported: ATIF trajectories (.json with a "steps" array), chat transcripts (OpenAI or Anthropic style "messages"), Claude Code session logs (.jsonl) and Codex rollouts (.jsonl).';
+  'Supported: ATIF trajectories (.json with a "steps" array), chat transcripts (OpenAI or Anthropic style "messages"), projected trajectories, Claude Code session logs (.jsonl) and Codex rollouts (.jsonl).';
 
-type Kind = "claude-code" | "codex" | "chat";
+type Kind = "claude-code" | "codex" | "chat" | "trajectory";
 const CODEX_TYPES = new Set([
   "session_meta",
   "response_item",
@@ -62,6 +64,10 @@ const WRAPPER_KEYS = [
 
 /** Decide the record family from structure alone (first 200 records). File names are never trusted. */
 function sniff(values: unknown[]): Kind | undefined {
+  // This header's role describes the run, not the speaker of a chat message.
+  const first = values[0];
+  if (isObj(first) && first.event === "trajectory" && first.schema === 1)
+    return "trajectory";
   let cc = 0;
   let cx = 0;
   let chat = 0;
@@ -97,6 +103,7 @@ function route(
 ): ParseResult {
   if (kind === "claude-code") return parseClaudeCode(recs, b);
   if (kind === "codex") return parseCodex(recs, b);
+  if (kind === "trajectory") return parseTrajectory(recs, b);
   return parseChat(recs, b, wrapper);
 }
 

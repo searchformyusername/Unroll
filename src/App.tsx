@@ -67,7 +67,7 @@ import {
   nextEventBatch,
   PREFETCH_EVENTS,
 } from "./navigation";
-import { fetchText, MAX_BYTES, parseRun } from "./importer";
+import { fetchText, MAX_BYTES, parseRun, refreshProjection } from "./importer";
 import { Content, Copy, Highlight, excerpt, stringify } from "./reading";
 
 type Filter = "all" | "message" | "thinking" | "tool_call" | "errors";
@@ -121,7 +121,7 @@ const nameOf = (e: TraceEvent) =>
             : e.kind === "unknown"
               ? "Unknown record"
               : e.actor === "assistant"
-                ? "Assistant"
+                ? e.name || "Assistant"
                 : e.actor === "user"
                   ? "User"
                   : e.name?.replace(/_/g, " ") || "System";
@@ -319,6 +319,7 @@ export default function App() {
     navToggleRef = useRef<HTMLButtonElement>(null);
   const activeSummary = runs.find((r) => r.id === activeId) || runs[0];
   const run = currentRun?.id === activeSummary?.id ? currentRun : undefined;
+  const projected = run?.format === "trajectory";
   const chat = useChatWorkspace(run?.id);
   const [chatOpened, setChatOpened] = useState(false);
   useEffect(() => {
@@ -433,7 +434,9 @@ export default function App() {
     let live = true;
     setRunLoading(true);
     const cached = unsaved.current.get(id);
+    const abort = new AbortController();
     (cached ? Promise.resolve(cached) : loadRun(id))
+      .then((value) => value && refreshProjection(value, abort.signal))
       .then((value) => {
         if (live) {
           if (value) setCurrentRun(value);
@@ -452,6 +455,7 @@ export default function App() {
       });
     return () => {
       live = false;
+      abort.abort();
     };
   }, [activeSummary?.id]);
   useEffect(() => {
@@ -548,8 +552,10 @@ export default function App() {
     };
   }, [ready, busy]);
   useEffect(() => {
-    if (modal) modalRef.current?.showModal();
-    else modalRef.current?.close();
+    if (modal) {
+      modalRef.current?.showModal();
+      modalRef.current?.querySelector("input")?.focus();
+    } else modalRef.current?.close();
   }, [modal]);
   useEffect(() => {
     if (removeId) deleteRef.current?.showModal();
@@ -1383,7 +1389,8 @@ export default function App() {
                                   (r, j) => (
                                     <div key={r.id} className="inline-result">
                                       <div className="section-label">
-                                        Output{j > 0 ? ` ${j + 1}` : ""}
+                                        {projected ? "Result status" : "Output"}
+                                        {j > 0 ? ` ${j + 1}` : ""}
                                       </div>
                                       <Content
                                         text={textOf(r)}
@@ -1946,11 +1953,17 @@ export default function App() {
                           <>
                             <div className="reader-section">
                               <div className="section-label">
-                                Input
-                                <Copy text={stringify(selected.input)} />
+                                {projected ? "Actions" : "Input"}
+                                {selected.input !== undefined && (
+                                  <Copy text={stringify(selected.input)} />
+                                )}
                               </div>
                               <Content
-                                text={stringify(selected.input)}
+                                text={
+                                  projected && selected.input === undefined
+                                    ? "No action details included."
+                                    : stringify(selected.input)
+                                }
                                 query={q}
                               />
                             </div>
@@ -1958,7 +1971,7 @@ export default function App() {
                               related.map((r, j) => (
                                 <div className="reader-section" key={r.id}>
                                   <div className="section-label">
-                                    Output
+                                    {projected ? "Result status" : "Output"}
                                     {related.length > 1 ? ` ${j + 1}` : ""}
                                     {r.isError && (
                                       <span className="error-label">Error</span>
@@ -1980,7 +1993,9 @@ export default function App() {
                               {selected.kind === "thinking"
                                 ? "Reasoning"
                                 : selected.kind === "message"
-                                  ? "Message"
+                                  ? projected
+                                    ? "Assistant excerpt"
+                                    : "Message"
                                   : "Content"}
                               <Copy text={textOf(selected)} />
                             </div>
@@ -2111,19 +2126,23 @@ export default function App() {
               void importUrl();
             }}
           >
-            <label htmlFor="trajectory-url">Direct file URL</label>
+            <label htmlFor="trajectory-url">
+              Google Drive link or direct file URL
+            </label>
             <input
               id="trajectory-url"
               type="url"
               value={url}
-              placeholder="https://example.com/trajectory.json"
+              placeholder="https://drive.google.com/file/d/…/view"
+              aria-describedby="trajectory-url-help"
               required
               disabled={busy}
               onChange={(e) => setUrl(e.target.value)}
             />
-            <p className="data-note">
-              The source must allow browser requests (CORS). Credentials are not
-              sent.
+            <p className="data-note" id="trajectory-url-help">
+              For Google Drive, choose “Anyone with the link” and allow viewer
+              downloads. Unroll streams the file through its server without
+              saving it. Direct URLs must allow browser access (CORS).
             </p>
             <button className="import-button" disabled={busy || !url}>
               {busy ? (

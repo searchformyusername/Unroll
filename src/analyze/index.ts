@@ -361,7 +361,12 @@ export function analyze(session: Session): Analysis {
       lowerResult.set(e.id, hay);
     } else if (e.kind === "tool_call") {
       hay = foldQuery(name + valueText(e.input));
-      out.previews.set(e.id, preview(e.input));
+      const actions = preview(e.input);
+      if (session.format === "trajectory") {
+        const status = e.callId && resultsByCall.get(e.callId)?.[0]?.output;
+        const parts = [actions, typeof status === "string" && status];
+        out.previews.set(e.id, parts.filter(Boolean).join(" · ") || "No action details");
+      } else out.previews.set(e.id, actions);
     } else {
       hay = foldQuery(
         name +
@@ -380,7 +385,8 @@ export function analyze(session: Session): Analysis {
         if (streak.length > bestStreak.length) bestStreak = streak;
         streak = [];
       }
-    } else if (e.kind === "tool_call") {
+    } else if (e.kind === "tool_call" && session.format !== "trajectory") {
+      // Action labels alone cannot establish that tool arguments were identical.
       const key = (e.name ?? "") + "\u0000" + stable(e.input);
       const group = repeats.get(key);
       if (group) group.push(e);

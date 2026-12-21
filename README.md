@@ -13,14 +13,24 @@ npm run dev
 
 ## Features
 
-- Open local files or direct URLs, up to 25 MB per file. URLs must allow CORS.
-- Read ATIF trajectories, OpenAI/Anthropic chats, Claude Code logs, and Codex rollouts.
+- Open local files, Google Drive links, or direct URLs, up to 25 MB per file.
+- Read ATIF trajectories, OpenAI/Anthropic chats, Claude Code logs, Codex rollouts, and schema 1 JSONL files that start with a `trajectory` event.
 - Search with highlights, navigate with arrow keys, and group runs in the sidebar.
 - Inspect events, tool results, source records, and run metrics in a resizable pane.
 - Chat about a run using your OpenAI, Anthropic, or Gemini API key.
 - Download original files or normalized exports.
 
 Token, cache, cost, timing, and reward metrics appear when recorded. Timestamp gaps are not tool durations.
+
+Schema 1 trajectory exports include selected assistant excerpts, tool actions and result statuses. The viewer shows markers for omitted messages. Use **Run metrics** for response tokens or enable **Token usage events** in the timeline.
+
+## Load from URL
+
+In Google Drive, copy a single file’s sharing link. The file must allow anyone with the link to view and download it. In Unroll, choose **Load from URL**, paste the link, and press Enter.
+
+For Drive links, the browser sends the file ID and optional resource key to Unroll’s `/api/drive` route. The route streams the public download from Google without saving it. It uses no Google account or API key. For restricted files, use **Import files** with a local copy.
+
+Other URLs are fetched directly by your browser without credentials and must allow CORS.
 
 ## Data
 
@@ -37,4 +47,4 @@ npm test
 npm run build
 ```
 
-Deploy `dist/` as a static site.
+On Vercel, deploy the repository with Vite and the included `api/drive.ts` function. Both `npm run dev` and `npm run preview` serve the route locally. A static deployment of `dist/` alone supports local files and direct URLs only.

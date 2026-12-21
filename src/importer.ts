@@ -1,5 +1,28 @@
 import type { Run } from "./storage";
-export const MAX_BYTES = 25 * 1024 * 1024;
+import { driveHeaders, MAX_BYTES } from "./remote";
+export { MAX_BYTES };
+
+const tooLarge = "This file is too large. The limit is 25 MB per trajectory.";
+
+function driveError(status?: number) {
+  if (status === 413) return new Error(tooLarge);
+  if (status === 403)
+    return new Error(
+      "Google Drive couldn’t share this file. Check that “Anyone with the link” can view and download it, or open a local copy.",
+    );
+  if (status === 429)
+    return new Error(
+      "Google Drive’s download limit was reached. Try again later or open a local copy.",
+    );
+  if (status === 504)
+    return new Error(
+      "The Google Drive download timed out. Try again or open a local copy.",
+    );
+  return new Error(
+    "Couldn’t download from Google Drive. Try again or open a local copy.",
+  );
+}
+
 export function parseRun(
   text: string,
   name: string,
@@ -52,6 +75,35 @@ export function parseRun(
     worker.postMessage({ text });
   });
 }
+
+// Previous builds interpreted a trajectory header's role as a chat speaker.
+// Reopen those snapshots from their local original, preserving names and chat IDs.
+export async function refreshProjection(
+  run: Run,
+  signal: AbortSignal,
+): Promise<Run> {
+  if (
+    run.format !== "chat" ||
+    !run.originalText ||
+    !run.session.events.every((event) => event.kind === "unknown") ||
+    !/"event"\s*:\s*"trajectory"/.test(run.originalText)
+  )
+    return run;
+  try {
+    const { format, session, diagnostics } = await parseRun(
+      run.originalText,
+      run.name,
+      run.bytes,
+      signal,
+    );
+    if (format === "trajectory")
+      return { ...run, format, session, diagnostics };
+  } catch {
+    // The existing saved run is still readable if the worker cannot refresh it.
+  }
+  return run;
+}
+
 export async function fetchText(
   input: string,
   signal: AbortSignal,
@@ -68,27 +120,30 @@ export async function fetchText(
     url.password
   )
     throw new Error("Use an HTTP or HTTPS URL without embedded credentials.");
+  const drive = driveHeaders(url);
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await fetch(drive ? "/api/drive" : url, {
       signal,
       credentials: "omit",
       referrerPolicy: "no-referrer",
+      ...(drive && { headers: drive, redirect: "error", cache: "no-store" }),
     });
   } catch (error) {
     if (signal.aborted) throw error;
+    if (drive) throw driveError();
     throw new Error(
       "Could not fetch this URL. Check the address and make sure the source allows browser access (CORS), or download the file and open it locally.",
     );
   }
+  if (drive && (!response.ok || !response.headers.has("X-Drive-Filename")))
+    throw driveError(response.status);
   if (!response.ok)
     throw new Error(
       `The source returned HTTP ${response.status}. Check the URL or open a local file.`,
     );
   if (Number(response.headers.get("content-length")) > MAX_BYTES)
-    throw new Error(
-      "This file is too large. The limit is 25 MB per trajectory.",
-    );
+    throw new Error(tooLarge);
   if (!response.body) throw new Error("The source returned an empty response.");
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -101,20 +156,26 @@ export async function fetchText(
       bytes += value.byteLength;
       if (bytes > MAX_BYTES) {
         await reader.cancel();
-        throw new Error(
-          "This file is too large. The limit is 25 MB per trajectory.",
-        );
+        throw new Error(tooLarge);
       }
       text += decoder.decode(value, { stream: true });
     }
     text += decoder.decode();
+  } catch (error) {
+    if (drive && !signal.aborted && bytes <= MAX_BYTES)
+      throw new Error(
+        "Google Drive download interrupted. Check the 25 MB limit and try again.",
+      );
+    throw error;
   } finally {
     reader.releaseLock();
   }
-  let name = "Remote trajectory";
+  let name = drive ? "Google Drive trajectory" : "Remote trajectory";
   try {
     name = decodeURIComponent(
-      url.pathname.split("/").filter(Boolean).pop() || name,
+      (drive
+        ? response.headers.get("X-Drive-Filename")
+        : url.pathname.split("/").filter(Boolean).pop()) || name,
     );
   } catch {
     /* Keep a safe fallback for malformed URL escapes. */
