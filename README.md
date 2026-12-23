@@ -17,6 +17,7 @@ npm run dev
 - Read ATIF trajectories, OpenAI/Anthropic chats, Claude Code logs, Codex rollouts, and schema 1 JSONL files that start with a `trajectory` event.
 - Search with highlights, navigate with arrow keys, and group runs in the sidebar.
 - Inspect events, tool results, source records, and run metrics in a resizable pane.
+- Open **Context** for a heat map of the prompt tokens each model call recorded. Cells after a compaction are green; select a cell to open its step.
 - Chat about a run using your OpenAI, Anthropic, or Gemini API key.
 - Download original files or normalized exports.
 
