@@ -26,6 +26,7 @@ import {
   FileUp,
   Github,
   Info,
+  LayoutGrid,
   Link2,
   LoaderCircle,
   MessageSquare,
@@ -47,6 +48,8 @@ import unrollIcon from "./assets/unroll.svg";
 import type { Event as TraceEvent, Usage } from "./parse/types";
 import { analyze, formatSpan, matchExcerpt, foldQuery } from "./analyze";
 import { buildMetrics, tokenSplit } from "./metrics";
+import { buildContext } from "./context";
+import { ContextMap } from "./ContextMap";
 import {
   deleteRun,
   loadRun,
@@ -231,6 +234,7 @@ export default function App() {
     [filter, setFilter] = useState<Filter>("all"),
     [readerTab, setReaderTab] = useState<ReaderTab>("content"),
     [overview, setOverview] = useState(false),
+    [panel, setPanel] = useState<"metrics" | "context">("metrics"),
     [expanded, setExpanded] = useState(false),
     [overrides, setOverrides] = useState<Set<string>>(new Set()),
     [limit, setLimit] = useState(100),
@@ -328,6 +332,7 @@ export default function App() {
   const events = useMemo(() => run?.session.events || [], [run]);
   const analysis = useMemo(() => (run ? analyze(run.session) : null), [run]);
   const timing = useMemo(() => (run ? buildMetrics(run.session) : null), [run]);
+  const context = useMemo(() => buildContext(timing?.steps ?? []), [timing]);
   const stages = useMemo(
     () => new Map(timing?.steps.map((step) => [step.key, step]) || []),
     [timing],
@@ -1070,11 +1075,26 @@ export default function App() {
                   <span>Chat Agent</span>
                 </button>
                 <button
-                  className={`overview-button ${overview ? "active" : ""}`}
-                  aria-label="Run metrics"
-                  aria-pressed={overview}
+                  className={`overview-button ${overview && panel === "context" ? "active" : ""}`}
+                  aria-label="Context"
+                  aria-pressed={overview && panel === "context"}
                   onClick={() => {
-                    setOverview(!overview);
+                    setOverview(!(overview && panel === "context"));
+                    setPanel("context");
+                    setReaderHidden(false);
+                    setMobileReading(true);
+                  }}
+                >
+                  <LayoutGrid size={15} />
+                  <span>Context</span>
+                </button>
+                <button
+                  className={`overview-button ${overview && panel === "metrics" ? "active" : ""}`}
+                  aria-label="Run metrics"
+                  aria-pressed={overview && panel === "metrics"}
+                  onClick={() => {
+                    setOverview(!(overview && panel === "metrics"));
+                    setPanel("metrics");
                     setMobileReading(true);
                   }}
                 >
@@ -1501,7 +1521,9 @@ export default function App() {
                     )}
                     <h2>
                       {overview
-                        ? "Run metrics"
+                        ? panel === "context"
+                          ? "Context"
+                          : "Run metrics"
                         : readerTab === "chat"
                           ? "Chat Agent"
                           : selected
@@ -1578,11 +1600,21 @@ export default function App() {
                   ref={readerRef}
                   key={
                     overview
-                      ? `${run.id}-run-metrics`
+                      ? `${run.id}-run-${panel}`
                       : `${selectedId}-${readerTab}`
                   }
                 >
-                  {overview ? (
+                  {overview && panel === "context" ? (
+                    <ContextMap
+                      view={context}
+                      selectedKey={pickedTiming?.stepKey}
+                      onPick={(id) => {
+                        jump(id);
+                        // On a phone the reader covers the timeline: go to the step itself.
+                        setMobileReading(false);
+                      }}
+                    />
+                  ) : overview ? (
                     <>
                       <div className="reader-section">
                         <h3>Timing</h3>

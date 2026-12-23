@@ -40,6 +40,15 @@ export interface StepTiming extends EventMetrics {
   eventId: string;
   grouping: Grouping;
   eventCount: number;
+  /**
+   * Prompt tokens of the step's latest model call (Usage.input, cached tokens included): what the
+   * model was given, i.e. the context it held. Recorded by the source, never estimated.          [recorded]
+   */
+  contextTokens?: number;
+  /** The step holds a compaction marker the source recorded (see COMPACTION_MARKERS). */
+  compaction?: true;
+  /** A sub-agent step. It runs in its own context, separate from the main thread's. */
+  sidechain?: true;
 }
 
 export interface Metrics {
@@ -72,6 +81,13 @@ const TURN_MARKERS = new Set([
   "turn_complete",
   "turn_aborted",
   "turn_duration",
+]);
+
+/** Marker names the parsers emit where the source says the context was compacted. */
+const COMPACTION_MARKERS = new Set([
+  "compact_boundary",
+  "compacted",
+  "context_compacted",
 ]);
 
 function addUsage(a: Usage | undefined, b: Usage): Usage {
@@ -226,8 +242,14 @@ export function buildMetrics(session: Session): Metrics {
     let anchor: TraceEvent | undefined;
     let usage: Usage | undefined;
     let scoped: TraceEvent | undefined; // a step-level record that carries recorded timing
+    let context: number | undefined;
+    let compaction = false;
     for (const e of ev) {
       if (e.usage) usage = addUsage(usage, e.usage);
+      // Each call's input is its whole prompt, so calls are never added up: the latest one wins.
+      if (e.usage?.input !== undefined) context = e.usage.input;
+      if (e.kind === "meta" && COMPACTION_MARKERS.has(e.name ?? ""))
+        compaction = true;
       if (e.kind === "usage") {
         if (e.durationMs !== undefined || e.ttftMs !== undefined) scoped = e;
         continue;
@@ -274,6 +296,9 @@ export function buildMetrics(session: Session): Metrics {
     }
     if (source?.ttftMs !== undefined) step.ttftMs = source.ttftMs;
     if (usage) step.usage = usage;
+    if (context !== undefined) step.contextTokens = context;
+    if (compaction) step.compaction = true;
+    if (g.side) step.sidechain = true;
 
     if (!g.side && step.startMs !== undefined) {
       if (prevMain && step.startMs >= prevMain.startMs!) {

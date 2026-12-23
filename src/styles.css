@@ -3095,3 +3095,91 @@ body,
 @media (prefers-reduced-motion: reduce) {
   .scroll-step { transition: none; }
 }
+
+/* Context heat map: one cell per model call, shaded by the context it held. */
+.context-grid {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 14px;
+}
+.context-cell {
+  --heat: 0;
+  display: block;
+  width: 13px;
+  height: 13px;
+  flex: none;
+  padding: 0;
+  border-radius: 3px;
+  background: color-mix(
+    in srgb,
+    var(--theme-icon-tool) calc(10% + var(--heat) * 90%),
+    var(--theme-hover)
+  );
+}
+.context-cell.compaction {
+  background: var(--theme-icon-reasoning);
+  box-shadow: inset 0 0 0 1.5px
+    color-mix(in srgb, var(--theme-text) 45%, transparent);
+}
+button.context-cell {
+  cursor: pointer;
+}
+button.context-cell:hover,
+button.context-cell:focus-visible {
+  outline: 1.5px solid var(--theme-text);
+  outline-offset: 1px;
+}
+button.context-cell.selected {
+  outline: 2px solid var(--theme-selection-cue);
+  outline-offset: 1px;
+}
+.context-tip {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: max-content;
+  max-width: 192px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: var(--theme-raised);
+  color: var(--theme-muted);
+  box-shadow:
+    0 0 0 1px var(--theme-border),
+    0 6px 18px var(--theme-shadow);
+  font-size: 11px;
+  line-height: 1.35;
+  pointer-events: none;
+  transform: translate(-50%, -100%);
+}
+.context-tip.below {
+  transform: translate(-50%, 0);
+}
+.context-tip strong {
+  color: var(--theme-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.context-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 14px;
+  font-size: 10px;
+  color: var(--theme-faint);
+  font-variant-numeric: tabular-nums;
+}
+.context-legend > span:first-child {
+  margin-right: 3px;
+}
+.context-legend > span:nth-of-type(2) {
+  margin: 0 14px 0 3px;
+}
+.context-legend > span:last-child {
+  margin-left: 3px;
+}
